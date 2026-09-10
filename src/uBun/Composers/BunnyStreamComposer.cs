@@ -1,10 +1,7 @@
-using Asp.Versioning;
-using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
-using Swashbuckle.AspNetCore.SwaggerGen;
 using Umbraco.Cms.Api.Common.OpenApi;
 using Umbraco.Cms.Api.Management.OpenApi;
 using Umbraco.Cms.Core.Composing;
@@ -30,18 +27,15 @@ public class BunnyStreamComposer : IComposer
         builder.Services.AddHttpClient();
         builder.Services.AddScoped<IBunnyStreamService, BunnyStreamService>();
 
-        builder.Services.Configure<SwaggerGenOptions>(opt =>
-        {
-            opt.SwaggerDoc(
-                Constants.Swagger.ApiName,
-                new OpenApiInfo
-                {
-                    Title = Constants.Swagger.Title,
-                    Version = Constants.Swagger.Version,
-                }
-            );
-            opt.OperationFilter<BunnyStreamBackofficeOperationSecurityFilter>();
-        });
+        builder.AddBackOfficeOpenApiDocument(
+            Constants.Swagger.ApiName,
+            options => options
+                .WithTitle(Constants.Swagger.Title)
+                .WithBackOfficeAuthentication()
+                .ConfigureOpenApiOptions(openApi =>
+                    openApi.AddOperationTransformer<CustomOperationIdTransformer>()
+                )
+        );
 
         // media
         builder.AddNotificationAsyncHandler<MediaSavingNotification, MediaNotifications>();
@@ -61,36 +55,29 @@ public class BunnyStreamComposer : IComposer
         builder.AddNotificationAsyncHandler<MemberDeletedNotification, MemberNotifications>();
         builder.AddNotificationAsyncHandler<MemberSavingNotification, MemberNotifications>();
 
-        builder.Services.AddSingleton<IOperationIdHandler, CustomOperationHandler>();
     }
 
-    public class BunnyStreamBackofficeOperationSecurityFilter
-        : BackOfficeSecurityRequirementsOperationFilterBase
-    {
-        protected override string ApiName => Constants.Swagger.ApiName;
-    }
-
-    // This is used to generate nice operation IDs in our swagger json file
+    // This is used to generate nice operation IDs in our OpenAPI document
     // So that the gnerated TypeScript client has nice method names and not too verbose
     // https://docs.umbraco.com/umbraco-cms/tutorials/creating-a-backoffice-api/umbraco-schema-and-operation-ids#operation-ids
-    public class CustomOperationHandler : OperationIdHandler
+    public class CustomOperationIdTransformer : IOpenApiOperationTransformer
     {
-        public CustomOperationHandler(IOptions<ApiVersioningOptions> apiVersioningOptions)
-            : base(apiVersioningOptions) { }
-
-        protected override bool CanHandle(
-            ApiDescription apiDescription,
-            ControllerActionDescriptor controllerActionDescriptor
+        public Task TransformAsync(
+            OpenApiOperation operation,
+            OpenApiOperationTransformerContext context,
+            CancellationToken cancellationToken
         )
         {
-            return controllerActionDescriptor.ControllerTypeInfo.Namespace?.StartsWith(
-                "uBun.Controllers",
-                comparisonType: StringComparison.InvariantCultureIgnoreCase
-            )
-                is true;
-        }
+            if (context.Description.ActionDescriptor is ControllerActionDescriptor controllerAction
+                && controllerAction.ControllerTypeInfo.Namespace?.StartsWith(
+                    "uBun.Controllers",
+                    StringComparison.InvariantCultureIgnoreCase
+                ) is true)
+            {
+                operation.OperationId = context.Description.ActionDescriptor.RouteValues["action"];
+            }
 
-        public override string Handle(ApiDescription apiDescription) =>
-            $"{apiDescription.ActionDescriptor.RouteValues["action"]}";
+            return Task.CompletedTask;
+        }
     }
 }
