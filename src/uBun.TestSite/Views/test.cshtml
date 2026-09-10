@@ -1,0 +1,10 @@
+﻿@using Umbraco.Cms.Web.Common.PublishedModels;
+@inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage<Test>
+@{
+    Layout = null;
+}
+
+@if (Model.Media?.Content is UmbracoMediaVideo mediaVideo && mediaVideo.BunnyVideo is not null)
+{
+    <iframe src="@mediaVideo.BunnyVideo.EmbedUrl" width="720" height="400" allow="autoplay; fullscreen" allowfullscreen></iframe>
+}

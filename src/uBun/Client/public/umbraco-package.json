@@ -1,0 +1,14 @@
+{
+  "id": "uBun",
+  "name": "uBun",
+  "version": "0.0.0",
+  "allowPackageTelemetry": true,
+  "extensions": [
+    {
+      "name": "uBun Bundle",
+      "alias": "uBun.Bundle",
+      "type": "bundle",
+      "js": "/App_Plugins/uBun/u-bun.js"
+    }
+  ]
+}

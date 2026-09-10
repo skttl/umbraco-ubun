@@ -1,0 +1,17 @@
+{
+  "$schema": "https://marketplace.umbraco.com/umbraco-marketplace-schema.json",
+  "AuthorDetails": {
+    "Name": "Søren Kottal",
+    "ImageUrl": "https://github.com/skttl.png"
+  },
+  "Category": "PIM & DAM",
+  "Description": "Automatically sync local video assets from Umbraco to Bunny Stream",
+  "LicenseTypes": [
+    "Free"
+  ],
+  "DocumentationUrl": "https://github.com/skttl/umbraco-ubun#readme",
+  "IssueTrackerUrl": "https://github.com/skttl/umbraco-ubun/issues",
+  "PackageType": "Integration",
+  "Tags": [],
+  "Title": "uBun"
+}
