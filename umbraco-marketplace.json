@@ -12,6 +12,16 @@
   "DocumentationUrl": "https://github.com/skttl/umbraco-ubun#readme",
   "IssueTrackerUrl": "https://github.com/skttl/umbraco-ubun/issues",
   "PackageType": "Integration",
+  "Screenshots": [
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/skttl/umbraco-ubun/main/docs/umbraco_bunny_stream_data_type.png",
+      "Caption": "Configure the Bunny Stream Sync data type in the Umbraco backoffice"
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/skttl/umbraco-ubun/main/docs/umbraco_media.png",
+      "Caption": "View the synchronized Bunny Stream video on an Umbraco media item"
+    }
+  ],
   "Tags": [],
   "Title": "uBun"
 }
