@@ -2,7 +2,7 @@ const t = {
   name: "uBun Entry Point",
   type: "backofficeEntryPoint",
   alias: "uBun.EntryPoint",
-  js: () => import("./entrypoint-Ds0YLQXJ.js")
+  js: () => import("./entrypoint-Bpw2NLaX.js")
 }, e = {
   type: "propertyEditorUi",
   alias: "uBun.PropertyEditorUi.BunnyStreamSync",

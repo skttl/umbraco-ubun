@@ -8,7 +8,9 @@ uBun synchronizes video files from Umbraco with Bunny Stream. When an editor sav
 
 ## Requirements
 
-- Umbraco CMS 17 or newer
+- Umbraco CMS 19.0.0-rc1 or newer within version 19
+- .NET 11 SDK for building, .NET 11 runtime for hosting
+- Node.js 24.13 or newer and npm 11 or newer for building the backoffice client
 - A Bunny.net account
 - A Bunny Stream video library
 - The Stream API key for that library
@@ -18,7 +20,7 @@ uBun synchronizes video files from Umbraco with Bunny Stream. When an editor sav
 Install the package in your Umbraco project:
 
 ```sh
-dotnet add package Umbraco.Community.uBun
+dotnet add package Umbraco.Community.uBun --prerelease
 ```
 
 ## Bunny Stream configuration
