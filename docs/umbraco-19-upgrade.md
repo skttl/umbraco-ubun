@@ -1,6 +1,6 @@
 # Umbraco 19 upgrade
 
-`main` targets Umbraco 19.0.0-rc1 and .NET 11. The previous Umbraco 18 release line is preserved on `v18/main` at commit `34de10c`.
+`main` targets Umbraco 19.0.0 and .NET 11. The previous Umbraco 18 release line is preserved on `v18/main` at commit `34de10c`.
 
 ## Build
 
@@ -12,7 +12,7 @@ npm ci
 npm run build
 cd ../../..
 dotnet build src/uBun.sln --configuration Release
-dotnet pack src/uBun/uBun.csproj --configuration Release --output artifacts /p:PackageVersion=19.0.0-rc1
+dotnet pack src/uBun/uBun.csproj --configuration Release --output artifacts /p:PackageVersion=19.0.0
 ```
 
 The backoffice client sends the session cookie with `credentials: 'include'`. It no longer reads an access token. The custom API route and operation IDs are unchanged.
