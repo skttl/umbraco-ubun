@@ -16,20 +16,18 @@ public class BunnyStreamApiController : BunnyStreamApiControllerBase
 
     [HttpGet("status")]
     [ProducesResponseType<VideoStatus>(StatusCodes.Status200OK)]
-    public async Task<VideoStatus> GetStatus(string videoId)
-    {
-        var video = await _bunnyStreamService.GetVideo(videoId);
-        if (video == null)
-        {
-            return VideoStatus.NotFound;
-        }
+    public Task<VideoStatus> GetStatus(string videoId) =>
+        AssetStatuses.Get(_bunnyStreamService, videoId, HttpContext?.RequestAborted ?? default);
 
-        return video.Status switch
+    [HttpGet("sync/{jobId:guid}")]
+    public IActionResult GetSync(Guid jobId, [FromServices] SyncStore store)
+    {
+        var result = store.Result(jobId);
+        return result == null ? NoContent() : Ok(new
         {
-            0 or 1 or 2 or 3 => VideoStatus.Preparing,
-            4 => VideoStatus.Ready,
-            5 or 6 => VideoStatus.Errored,
-            _ => VideoStatus.Unknown,
-        };
+            assetId = result.VideoId,
+            playbackUrl = result.HlsUrl,
+            failed = result.Failed
+        });
     }
 }
