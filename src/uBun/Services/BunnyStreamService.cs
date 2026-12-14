@@ -19,6 +19,12 @@ public sealed class BunnyStreamService : IBunnyStreamService
 
     public async Task<BunnyVideo> CreateVideo(byte[] bytes, string title, CancellationToken cancellationToken = default)
     {
+        using var stream = new MemoryStream(bytes, writable: false);
+        return await Upload(stream, bytes.Length, title, cancellationToken);
+    }
+
+    internal async Task<BunnyVideo> Upload(Stream stream, long length, string title, CancellationToken cancellationToken)
+    {
         var settings = GetSettings();
         using var client = CreateClient(settings);
         using var createResponse = await client.PostAsJsonAsync($"library/{settings.LibraryId}/videos", new CreateVideoRequest(title), cancellationToken);
@@ -27,7 +33,8 @@ public sealed class BunnyStreamService : IBunnyStreamService
         var video = await createResponse.Content.ReadFromJsonAsync<BunnyVideo>(cancellationToken);
         ArgumentNullException.ThrowIfNull(video);
 
-        using var content = new ByteArrayContent(bytes);
+        using var content = new StreamContent(stream);
+        content.Headers.ContentLength = length;
         content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using var uploadResponse = await client.PutAsync($"library/{settings.LibraryId}/videos/{video.Guid}", content, cancellationToken);
         await uploadResponse.EnsureSuccessStatusCodeAsync();
@@ -56,6 +63,7 @@ public sealed class BunnyStreamService : IBunnyStreamService
         {
             await response.EnsureSuccessStatusCodeAsync();
         }
+        await AssetStatuses.Invalidate(videoId);
     }
 
     private BunnyStreamSettings GetSettings()
@@ -70,6 +78,7 @@ public sealed class BunnyStreamService : IBunnyStreamService
     private HttpClient CreateClient(BunnyStreamSettings settings)
     {
         var client = _httpClientFactory.CreateClient(nameof(BunnyStreamService));
+        client.Timeout = TimeSpan.FromMinutes(30);
         client.BaseAddress = new Uri(settings.ApiBasePath.TrimEnd('/') + "/");
         client.DefaultRequestHeaders.Add("AccessKey", settings.ApiKey);
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

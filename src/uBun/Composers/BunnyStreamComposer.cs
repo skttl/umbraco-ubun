@@ -25,6 +25,8 @@ public class BunnyStreamComposer : IComposer
         options.ValidateDataAnnotations();
 
         builder.Services.AddHttpClient();
+        builder.Services.AddTransient<SyncStore>();
+        builder.Services.AddHostedService<SyncWorker>();
         builder.Services.AddScoped<IBunnyStreamService, BunnyStreamService>();
 
         builder.AddBackOfficeOpenApiDocument(

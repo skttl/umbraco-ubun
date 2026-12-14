@@ -7,7 +7,7 @@ const t = {
   type: "propertyEditorUi",
   alias: "uBun.PropertyEditorUi.BunnyStreamSync",
   name: "Bunny Stream Sync",
-  element: () => import("./property-editor-ui-bunny-stream-sync.element-C99VxVCr.js"),
+  element: () => import("./property-editor-ui-bunny-stream-sync.element-DzaxSi7E.js"),
   meta: {
     label: "Bunny Stream Sync",
     icon: "icon-video",

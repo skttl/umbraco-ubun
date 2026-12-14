@@ -11,6 +11,20 @@ namespace uBun.NotificationHandlers;
 
 public abstract class NotificationHandlerBase
 {
+    protected SyncStore? Store { get; init; }
+    private readonly Dictionary<Guid, string?> _aliases = [];
+
+    protected async Task ProcessBatch(IEnumerable<IContentBase> nodes,
+        Func<IContentBase, Task<bool>> process, CancellationToken token)
+    {
+        _aliases.Clear();
+        foreach (var node in nodes)
+        {
+            token.ThrowIfCancellationRequested();
+            await process(node);
+        }
+    }
+
     private readonly ILogger<NotificationHandlerBase> _logger;
     private readonly IDataTypeService _dataTypeService;
     private readonly IBunnyStreamService _bunnyStreamService;
@@ -37,7 +51,7 @@ public abstract class NotificationHandlerBase
         catch
         {
             _logger.LogError(
-                "An error occurred while deleting synced upload files from Bunny Stream for content with ID {ContentId}",
+                "An error occurred while deleting synced upload files from BunnyStream for content with ID {ContentId}",
                 node.Id
             );
             return false;
@@ -53,7 +67,7 @@ public abstract class NotificationHandlerBase
         catch
         {
             _logger.LogError(
-                "An error occurred while syncing upload files to Bunny Stream for content with ID {ContentId}",
+                "An error occurred while syncing upload files to BunnyStream for content with ID {ContentId}",
                 node.Id
             );
             return false;
@@ -61,7 +75,7 @@ public abstract class NotificationHandlerBase
     }
 
     /// <summary>
-    /// Syncs upload files to Bunny Stream when the content has Bunny Stream sync properties.
+    /// Syncs upload files to BunnyStream when the content has uBun sync properties.
     /// </summary>
     /// <param name="node"></param>
     /// <returns>boolean indicating if any changes were made</returns>
@@ -69,31 +83,23 @@ public abstract class NotificationHandlerBase
     {
         var isUpdated = false;
 
-        var bunnySyncProperties = node.Properties.Where(x =>
+        var bunnyStreamSyncProperties = node.Properties.Where(x =>
             x.PropertyType.PropertyEditorAlias == Constants.PropertyEditorSchema
         );
 
-        foreach (var bunnySyncProperty in bunnySyncProperties)
+        foreach (var bunnyStreamSyncProperty in bunnyStreamSyncProperties)
         {
-            var dataType = await _dataTypeService.GetAsync(
-                bunnySyncProperty.PropertyType.DataTypeKey
-            );
-
-            if (
-                dataType is null
-                || dataType.ConfigurationData.TryGetValue(
-                    Constants.UploadPropertyAlias,
-                    out var value
-                )
-                    is false
-                || value is not string uploadPropertyAlias
-                || string.IsNullOrWhiteSpace(uploadPropertyAlias)
-            )
+            var key = bunnyStreamSyncProperty.PropertyType.DataTypeKey;
+            if (!_aliases.TryGetValue(key, out var uploadPropertyAlias))
             {
-                continue;
+                var dataType = await _dataTypeService.GetAsync(key);
+                uploadPropertyAlias = dataType?.ConfigurationData.TryGetValue(Constants.UploadPropertyAlias, out var alias) == true
+                    ? alias as string : null;
+                _aliases[key] = uploadPropertyAlias;
             }
+            if (string.IsNullOrWhiteSpace(uploadPropertyAlias)) continue;
 
-            var existingStringValue = node.GetValue<string>(bunnySyncProperty.Alias);
+            var existingStringValue = node.GetValue<string>(bunnyStreamSyncProperty.Alias);
 
             var existingValue =
                 existingStringValue.IsNullOrWhiteSpace() is false
@@ -101,55 +107,41 @@ public abstract class NotificationHandlerBase
                     ? JsonSerializer.Deserialize<BunnyStreamValue>(existingStringValue)
                     : null;
 
-            var canContinue =
-                node.IsPropertyDirty(uploadPropertyAlias)
-                || existingValue?.Src != node.GetValue<string>(uploadPropertyAlias);
-
-            if (canContinue == false)
-            {
+            var src = node.GetValue<string>(uploadPropertyAlias);
+            if (!node.IsPropertyDirty(uploadPropertyAlias) && existingValue?.Src == src
+                && !(existingValue?.JobId is Guid job && Store?.Result(job)?.Failed == true))
                 continue;
-            }
 
-            if (string.IsNullOrWhiteSpace(existingValue?.VideoId) is false)
+            BunnyStreamValue? next = null;
+            if (Store != null)
             {
-                await _bunnyStreamService.DeleteVideo(existingValue.VideoId);
-                node.SetValue(bunnySyncProperty.Alias, null);
-                isUpdated = true;
+                next = Store.Schedule(node, bunnyStreamSyncProperty.Alias, uploadPropertyAlias, src, existingValue);
             }
-
-            using (MemoryStream ms = new MemoryStream())
+            else
             {
-                var fileStream = _mediaFileManager.GetFile(node, out var _, uploadPropertyAlias);
-                fileStream.CopyTo(ms);
-                var byteArray = ms.ToArray();
-
-                if (byteArray is not null && byteArray.Length > 0)
+                // Preserve direct invocation through the original handler constructors.
+                if (!string.IsNullOrWhiteSpace(src))
                 {
-                    var video = await _bunnyStreamService.CreateVideo(byteArray, node.Name ?? "Untitled video");
-
-                    node.SetValue(
-                        bunnySyncProperty.Alias,
-                        JsonSerializer.Serialize(
-                            new BunnyStreamValue()
-                            {
-                                VideoId = video.Guid,
-                                HlsUrl = video.HlsUrl,
-                                EmbedUrl = video.EmbedUrl,
-                                Src = node.GetValue<string>(uploadPropertyAlias),
-                            }
-                        )
-                    );
-
-                    isUpdated = true;
+                    var (asset, hash) = await SyncWorker.Upload(_mediaFileManager, _bunnyStreamService, node,
+                        uploadPropertyAlias, existingValue ?? new BunnyStreamValue(), default);
+                    if (asset == null) continue;
+                    if (asset.HlsUrl == null)
+                        asset = await _bunnyStreamService.GetVideo(asset.Guid!) ?? throw new InvalidOperationException();
+                    next = new BunnyStreamValue { Src = src, VideoId = asset.Guid,
+                        HlsUrl = asset.HlsUrl, EmbedUrl = asset.EmbedUrl, Sha256 = hash };
                 }
+                if (!string.IsNullOrWhiteSpace(existingValue?.VideoId))
+                    await _bunnyStreamService.DeleteVideo(existingValue.VideoId);
             }
+            node.SetValue(bunnyStreamSyncProperty.Alias, next == null ? null : JsonSerializer.Serialize(next));
+            isUpdated = true;
         }
 
         return isUpdated;
     }
 
     /// <summary>
-    /// Deletes the files from Bunny Stream if the content has Bunny Stream sync properties.
+    /// Deletes the files from BunnyStream if the content has any uBun sync properties.
     /// </summary>
     /// <param name="node"></param>
     /// <returns>boolean indicating if any changes were made</returns>
@@ -157,17 +149,13 @@ public abstract class NotificationHandlerBase
     {
         var isUpdated = false;
 
-        var bunnySyncProperties = node.Properties.Where(x =>
+        var bunnyStreamSyncProperties = node.Properties.Where(x =>
             x.PropertyType.PropertyEditorAlias == Constants.PropertyEditorSchema
         );
 
-        foreach (var bunnySyncProperty in bunnySyncProperties)
+        foreach (var bunnyStreamSyncProperty in bunnyStreamSyncProperties)
         {
-            var dataType = await _dataTypeService.GetAsync(
-                bunnySyncProperty.PropertyType.DataTypeKey
-            );
-
-            var existingStringValue = node.GetValue<string>(bunnySyncProperty.Alias);
+            var existingStringValue = node.GetValue<string>(bunnyStreamSyncProperty.Alias);
 
             var existingValue =
                 existingStringValue.IsNullOrWhiteSpace() is false
@@ -175,13 +163,14 @@ public abstract class NotificationHandlerBase
                     ? JsonSerializer.Deserialize<BunnyStreamValue>(existingStringValue)
                     : null;
 
-            if (existingValue is null || existingValue.VideoId.IsNullOrWhiteSpace())
+            if (existingValue is null || (existingValue.JobId == null && existingValue.VideoId.IsNullOrWhiteSpace()))
             {
                 continue;
             }
 
-            await _bunnyStreamService.DeleteVideo(existingValue.VideoId);
-            node.SetValue(bunnySyncProperty.Alias, null);
+            if (Store != null) Store.Schedule(node, bunnyStreamSyncProperty.Alias, "", null, existingValue);
+            else if (existingValue.VideoId != null) await _bunnyStreamService.DeleteVideo(existingValue.VideoId);
+            node.SetValue(bunnyStreamSyncProperty.Alias, null);
             isUpdated = true;
         }
 
@@ -192,14 +181,14 @@ public abstract class NotificationHandlerBase
     {
         var isUpdated = false;
 
-        var bunnySyncProperties = node.Properties.Where(x =>
+        var bunnyStreamSyncProperties = node.Properties.Where(x =>
             x.PropertyType.PropertyEditorAlias == Constants.PropertyEditorSchema
         );
 
-        foreach (var bunnySyncProperty in bunnySyncProperties)
+        foreach (var bunnyStreamSyncProperty in bunnyStreamSyncProperties)
         {
-            node.SetValue(bunnySyncProperty.Alias, null);
-            isUpdated = isUpdated || node.IsPropertyDirty(bunnySyncProperty.Alias);
+            node.SetValue(bunnyStreamSyncProperty.Alias, null);
+            isUpdated = isUpdated || node.IsPropertyDirty(bunnyStreamSyncProperty.Alias);
         }
 
         return isUpdated;
